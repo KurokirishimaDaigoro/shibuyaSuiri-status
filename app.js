@@ -12,6 +12,7 @@ const LABEL_GAME = '区分:ゲーム性';
 const LABEL_HUMAN = '人の判断が必要';
 const LABEL_CONTROL = 'ai-control';
 const CACHE_SEC = 120;
+const STOP_URL_OF = (repo) => 'https://github.com/' + repo + '/actions/workflows/ai-stop.yml';
 
 const params = new URLSearchParams(location.search);
 const REPO = /^[\w.-]+\/[\w.-]+$/.test(params.get('repo') || '') ? params.get('repo') : DEFAULT_REPO;
@@ -168,13 +169,23 @@ function meter(label, used, max) {
     h('div', { class: 'bar' }, h('i', { class: pct >= 90 ? 'hot' : '', style: 'width:' + pct + '%' })))];
 }
 
+function events(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  return h('details', {}, h('summary', {}, '最近の操作', h('span', { class: 'count' }, list.length + '件')),
+    list.slice(0, 10).map((e) => h('div', { class: 'task' }, h('span', { class: 'id' }, fmtTime(e.at)), ' ', String(e.what || ''),
+      e.by && e.by !== 'system' ? h('span', { class: 'muted' }, '（' + e.by + '）') : null)));
+}
+
 function renderControl(issue) {
   if (!issue) {
     return fill('auto', h('p', {}, st('off', '準備中'), '管理用Issueはまだありません。'),
       h('p', { class: 'muted' }, '自動開発の司令塔（TASKS.md の A-3）ができると、ここに稼働状況・今日の実行回数・停止の理由が出ます。今は自動開発は動いていません。'));
   }
   const s = controlState(issue);
-  const link = h('p', {}, h('a', { href: issue.html_url }, '管理用Issueを開く（コメントで操作）'));
+  document.getElementById('ctrlNote').hidden = true;
+  const link = h('p', { class: 'links' },
+    h('a', { href: issue.html_url + '#new_comment_field' }, '管理用Issueでコメントする'),
+    h('a', { href: STOP_URL }, '🛑 緊急停止'));
   if (!s) return fill('auto', h('p', {}, st('off', '状態不明'), '管理用Issueに状態がまだ書かれていません。'), link);
   const running = !!s.running;
   const t = s.today || {};
@@ -190,6 +201,7 @@ function renderControl(issue) {
     s.updatedAt ? [h('dt', {}, '状態の更新'), h('dd', {}, fmtTime(s.updatedAt))] : null);
   fill('auto', kv,
     !running ? h('p', { class: 'muted' }, '使用枠が回復しても自動では再開しません。続けるときは管理用Issueに /ai start とコメントしてください。') : null,
+    events(s.events),
     link);
 }
 
@@ -322,6 +334,8 @@ async function load() {
   }
 }
 
+const STOP_URL = STOP_URL_OF(REPO);
+document.getElementById('stopLink').href = STOP_URL;
 document.getElementById('repoLine').append(
   h('a', { href: 'https://github.com/' + REPO }, REPO),
   h('a', { href: GAME_URL }, 'ゲームを遊ぶ'));
